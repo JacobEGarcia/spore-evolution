@@ -1,0 +1,175 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tidepool</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0f0e;display:flex;flex-direction:column;align-items:center;min-height:100vh;font-family:Inter,sans-serif;color:#e9e4d2}
+h1{font-family:Fraunces,serif;font-weight:600;font-size:23px;margin:20px 0 2px;letter-spacing:.08em}
+h1 em{font-style:normal;font-weight:300;color:#7fc9a8}
+.sub{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8fa093;margin-bottom:12px}
+#frame{border:1px solid #26302a;border-radius:10px;padding:12px;background:#101613;box-shadow:0 12px 50px rgba(0,0,0,.6)}
+canvas{display:block;border-radius:4px}
+.keys{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8fa093;margin-top:12px}
+.keys b{color:#e9e4d2;font-weight:500}
+</style></head><body>
+<h1>Tide<em>pool</em></h1><div class="sub">eat · adapt · crawl ashore · a five-stage evolution</div>
+<div id="frame"><canvas id="c" width="960" height="560"></canvas></div>
+<div class="keys"><b>WASD</b> swim · <b>1 2 3</b> pick a mutation · <b>enter</b> start</div>
+<script>
+const C=document.getElementById('c'),X=C.getContext('2d'),W=960,H=560;
+const ARENA=2400;
+let state='title',frame=0,stage,dna,dnaNeed,hp,maxHp;
+let p,nuts,preds,traits,choices,hurtT=0,winT=0;
+const TRAITS=[
+ {id:'cilia',name:'Cilia Crown',desc:'+35% swim speed'},
+ {id:'spikes',name:'Spine Ring',desc:'spikes wound attackers'},
+ {id:'shell',name:'Chitin Shell',desc:'+40 max health'},
+ {id:'vacuole',name:'Deep Vacuole',desc:'nutrients give +60% DNA'},
+ {id:'lure',name:'Biolume Lure',desc:'nutrients drift toward you'},
+ {id:'fin',name:'Paired Fins',desc:'tighter turning, +15% speed'}];
+const STAGES=['Speck','Drifter','Grazer','Hunter','Amphibian'];
+function reset(){
+ stage=0;dna=0;dnaNeed=30;maxHp=60;hp=maxHp;traits=[];choices=null;
+ p={x:ARENA/2,y:ARENA/2,vx:0,vy:0,r:13,sp:150,ang:0};
+ nuts=[];for(let i=0;i<90;i++)nuts.push(mkNut());
+ preds=[];for(let i=0;i<3;i++)preds.push(mkPred(i));}
+function mkNut(){return{x:Math.random()*ARENA,y:Math.random()*ARENA,r:3+Math.random()*3,ph:Math.random()*7,vx:0,vy:0};}
+function mkPred(i){const a=Math.random()*7;return{x:ARENA/2+Math.cos(a)*900,y:ARENA/2+Math.sin(a)*900,r:20+i*5,vx:0,vy:0,ph:Math.random()*7,hurt:0};}
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;
+ if(e.key==='Enter'&&(state==='title'||state==='win'||state==='over')){reset();state='play';}
+ if(state==='evolve'&&['1','2','3'].includes(e.key)){pick(+e.key-1);}});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function pick(i){const t=choices[i];traits.push(t.id);
+ if(t.id==='cilia')p.sp*=1.35;if(t.id==='fin')p.sp*=1.15;
+ if(t.id==='shell'){maxHp+=40;hp=maxHp;}
+ stage++;dna-=dnaNeed;dnaNeed=Math.round(dnaNeed*1.7);p.r+=4;
+ if(stage>=5){state='win';winT=0;}
+ else{state='play';for(let i=0;i<stage;i++)preds.push(mkPred(i));}}
+function step(dt){frame++;
+ if(state==='win'){winT+=dt;return;}
+ if(state!=='play')return;
+ hurtT=Math.max(0,hurtT-dt);
+ // swim
+ const sp=p.sp;
+ let ax=0,ay=0;
+ if(keys['w']||keys['arrowup'])ay-=1;if(keys['s']||keys['arrowdown'])ay+=1;
+ if(keys['a']||keys['arrowleft'])ax-=1;if(keys['d']||keys['arrowright'])ax+=1;
+ const al=Math.hypot(ax,ay)||1;
+ p.vx+=(ax/al*sp-p.vx)*(traits.includes('fin')?.14:.09);
+ p.vy+=(ay/al*sp-p.vy)*(traits.includes('fin')?.14:.09);
+ p.x=Math.max(p.r,Math.min(ARENA-p.r,p.x+p.vx*dt));
+ p.y=Math.max(p.r,Math.min(ARENA-p.r,p.y+p.vy*dt));
+ if(ax||ay)p.ang=Math.atan2(p.vy,p.vx);
+ // nutrients
+ const lure=traits.includes('lure');
+ nuts.forEach(n=>{n.ph+=dt;
+  if(lure){const dx=p.x-n.x,dy=p.y-n.y,d=Math.hypot(dx,dy);if(d<320&&d>1){n.vx+=dx/d*30*dt;n.vy+=dy/d*30*dt;}}
+  n.vx*=.98;n.vy*=.98;n.x+=n.vx*dt;n.y+=n.vy*dt;
+  const d=Math.hypot(p.x-n.x,p.y-n.y);
+  if(d<p.r+n.r){const g=traits.includes('vacuole')?2.6:1.6;dna+=g;n.x=Math.random()*ARENA;n.y=Math.random()*ARENA;n.vx=n.vy=0;}});
+ // predators
+ preds.forEach(m=>{m.ph+=dt;m.hurt=Math.max(0,m.hurt-dt);
+  const dx=p.x-m.x,dy=p.y-m.y,d=Math.hypot(dx,dy)||1;
+  const chase=m.r>p.r-6&&d<420;
+  const sp2=chase?95:40;
+  const tx=chase?dx/d:Math.cos(m.ph*.7),ty=chase?dy/d:Math.sin(m.ph*.7);
+  m.vx+=(tx*sp2-m.vx)*.05;m.vy+=(ty*sp2-m.vy)*.05;
+  m.x+=m.vx*dt;m.y+=m.vy*dt;
+  if(d<p.r+m.r-4){
+   if(traits.includes('spikes')&&m.hurt<=0){m.hurt=1.2;m.vx=-dx/d*260;m.vy=-dy/d*260;m.r-=1.5;if(m.r<12){m.r=30;const a=Math.random()*7;m.x=ARENA/2+Math.cos(a)*1100;m.y=ARENA/2+Math.sin(a)*1100;}}
+   else if(hurtT<=0){hp-=8;hurtT=.7;p.vx=dx/d*220;p.vy=dy/d*220;}}});
+ if(hp<=0){state='over';}
+ if(dna>=dnaNeed){choices=[];const pool=TRAITS.filter(t=>!traits.includes(t.id));
+  while(choices.length<3&&pool.length)choices.push(pool.splice(Math.random()*pool.length|0,1)[0]);
+  state='evolve';}}
+function cam(){return{x:Math.max(W/2,Math.min(ARENA-W/2,p?p.x:ARENA/2))-W/2,y:Math.max(H/2,Math.min(ARENA-H/2,p?p.y:ARENA/2))-H/2};}
+function blob(x,y,r,ph,c1,c2,spiky){
+ X.fillStyle=c1;X.beginPath();
+ for(let i=0;i<=24;i++){const a=i/24*Math.PI*2;
+  const rr=r*(1+.09*Math.sin(a*3+ph*2)+.06*Math.sin(a*5-ph*3));
+  const px2=x+Math.cos(a)*rr,py2=y+Math.sin(a)*rr;
+  i?X.lineTo(px2,py2):X.moveTo(px2,py2);}
+ X.closePath();X.fill();
+ if(spiky){X.strokeStyle=c2;X.lineWidth=2.5;
+  for(let i=0;i<10;i++){const a=i/10*Math.PI*2+ph*.5;
+   X.beginPath();X.moveTo(x+Math.cos(a)*r*.95,y+Math.sin(a)*r*.95);
+   X.lineTo(x+Math.cos(a)*(r+9),y+Math.sin(a)*(r+9));X.stroke();}}
+ X.fillStyle=c2;X.beginPath();X.arc(x,y,r*.45,0,7);X.fill();}
+function draw(){
+ const cm=cam();
+ // water
+ const g=X.createRadialGradient(W/2,H/2,80,W/2,H/2,W*.7);
+ g.addColorStop(0,'#1d3a34');g.addColorStop(.6,'#142825');g.addColorStop(1,'#0b1614');
+ X.fillStyle=g;X.fillRect(0,0,W,H);
+ // drifting motes + arena edge
+ X.fillStyle='rgba(127,201,168,.12)';
+ for(let i=0;i<40;i++){const mx=(i*197+frame*.13*(1+i%3))%W,my=(i*131+Math.sin(frame*.01+i)*20+H)%H;
+  X.fillRect(mx,my,2,2);}
+ // arena wall (rock ring)
+ X.strokeStyle='#3d4a42';X.lineWidth=26;
+ X.strokeRect(-cm.x+13,-cm.y+13,ARENA-26,ARENA-26);
+ // nutrients
+ nuts.forEach(n=>{const sx=n.x-cm.x,sy=n.y-cm.y;if(sx<-20||sy<-20||sx>W+20||sy>H+20)return;
+  const pl=1+.25*Math.sin(frame*.1+n.ph);
+  X.fillStyle='rgba(232,196,106,.9)';X.beginPath();X.arc(sx,sy,n.r*pl,0,7);X.fill();
+  X.fillStyle='rgba(232,196,106,.25)';X.beginPath();X.arc(sx,sy,n.r*pl*2.2,0,7);X.fill();});
+ // predators
+ preds.forEach(m=>{const sx=m.x-cm.x,sy=m.y-cm.y;if(sx<-80||sy<-80||sx>W+80||sy>H+80)return;
+  blob(sx,sy,m.r,m.ph,m.hurt>0?'#a84a4a':'#8a5a6a','#4a2a34',false);});
+ // player
+ if(p){const sx=p.x-cm.x,sy=p.y-cm.y;
+  const flash=hurtT>0&&Math.floor(frame*.3)%2;
+  blob(sx,sy,p.r,frame*.05,flash?'#e9e4d2':'#7fc9a8','#2e5a48',traits.includes('spikes'));
+  // cilia
+  if(traits.includes('cilia')){X.strokeStyle='rgba(233,228,210,.6)';X.lineWidth=1.5;
+   for(let i=0;i<14;i++){const a=i/14*Math.PI*2+frame*.15;
+    X.beginPath();X.moveTo(sx+Math.cos(a)*(p.r+2),sy+Math.sin(a)*(p.r+2));
+    X.quadraticCurveTo(sx+Math.cos(a+.3)*(p.r+9),sy+Math.sin(a+.3)*(p.r+9),sx+Math.cos(a)*(p.r+13),sy+Math.sin(a)*(p.r+13));X.stroke();}}
+  // fins
+  if(traits.includes('fin')){X.fillStyle='#5aa888';
+   const a=p.ang;[1,-1].forEach(s=>{X.beginPath();
+    X.moveTo(sx+Math.cos(a)*p.r*.2,sy+Math.sin(a)*p.r*.2);
+    X.lineTo(sx+Math.cos(a+s*2.2)*p.r*1.3,sy+Math.sin(a+s*2.2)*p.r*1.3);
+    X.lineTo(sx+Math.cos(a+s*1.6)*p.r*.6,sy+Math.sin(a+s*1.6)*p.r*.6);
+    X.closePath();X.fill();});}
+  // eye
+  X.fillStyle='#0b1614';X.beginPath();X.arc(sx+Math.cos(p.ang)*p.r*.35,sy+Math.sin(p.ang)*p.r*.35,p.r*.16,0,7);X.fill();
+  X.fillStyle='#e9e4d2';X.beginPath();X.arc(sx+Math.cos(p.ang)*p.r*.35-1,sy+Math.sin(p.ang)*p.r*.35-1,p.r*.06,0,7);X.fill();}
+ // HUD
+ X.fillStyle='rgba(11,15,14,.6)';X.fillRect(10,10,250,74);
+ X.fillStyle='#e9e4d2';X.font='500 14px "IBM Plex Mono"';X.textAlign='left';
+ X.fillText('STAGE '+(stage+1)+' · '+STAGES[Math.min(stage,4)],22,32);
+ X.fillStyle='#e8c46a';X.fillText('DNA '+Math.floor(dna)+' / '+dnaNeed,22,54);
+ X.fillStyle='#26302a';X.fillRect(22,64,206,8);
+ X.fillStyle='#7fc9a8';X.fillRect(22,64,206*Math.max(0,hp)/maxHp,8);
+ if(state==='title'){X.fillStyle='rgba(11,15,14,.72)';X.fillRect(0,0,W,H);
+  X.textAlign='center';X.fillStyle='#e9e4d2';X.font='300 48px Fraunces, serif';X.fillText('Tidepool',W/2,H/2-30);
+  X.font='400 12px "IBM Plex Mono"';X.fillStyle='#9db3a5';X.fillText('one speck of life in a warm sea · enter to begin',W/2,H/2+6);}
+ if(state==='evolve'){X.fillStyle='rgba(11,15,14,.78)';X.fillRect(0,0,W,H);
+  X.textAlign='center';X.fillStyle='#e9e4d2';X.font='300 40px Fraunces, serif';
+  X.fillText('A Mutation Offers Itself',W/2,120);
+  X.font='400 12px "IBM Plex Mono"';X.fillStyle='#9db3a5';X.fillText('choose one - press 1, 2, or 3',W/2,152);
+  choices.forEach((t,i)=>{const bx=W/2-330+i*230,by=210;
+   X.fillStyle='#141f1b';X.fillRect(bx,by,200,150);
+   X.strokeStyle='#3d5a4c';X.lineWidth=1.5;X.strokeRect(bx,by,200,150);
+   X.fillStyle='#7fc9a8';X.font='500 22px "IBM Plex Mono"';X.fillText(i+1,bx+16,by+34);
+   X.fillStyle='#e9e4d2';X.font='600 17px Fraunces, serif';X.fillText(t.name,bx+16,by+66);
+   X.fillStyle='#9db3a5';X.font='400 11.5px Inter';wrap(t.desc,bx+16,by+92,168);});}
+ if(state==='over'){X.fillStyle='rgba(11,15,14,.75)';X.fillRect(0,0,W,H);
+  X.textAlign='center';X.fillStyle='#e9e4d2';X.font='300 44px Fraunces, serif';X.fillText('The Line Ends Here',W/2,H/2-30);
+  X.font='400 12px "IBM Plex Mono"';X.fillStyle='#9db3a5';X.fillText('reached stage '+(stage+1)+' of 5 · enter to seed a new line',W/2,H/2+6);}
+ if(state==='win'){const fade=Math.min(1,winT/2);
+  X.fillStyle='rgba(222,205,160,'+(.82*fade)+')';X.fillRect(0,0,W,H);
+  X.textAlign='center';X.fillStyle='#3d3122';X.font='300 46px Fraunces, serif';
+  X.fillText('It Crawls Ashore',W/2,H/2-40);
+  X.font='400 12px "IBM Plex Mono"';X.fillText('five stages, one long climb out of the sea · enter to begin again',W/2,H/2-4);}}
+function wrap(t,x,y,mw){const words=t.split(' ');let line='',yy=y;
+ words.forEach(w=>{const test=line?line+' '+w:w;
+  if(X.measureText(test).width>mw){X.fillText(line,x,yy);line=w;yy+=16;}else line=test;});
+ X.fillText(line,x,yy);}
+let last=0;
+function loop(t){const dt=Math.min((t-last)/1000,.05)||0;last=t;step(dt);draw();requestAnimationFrame(loop);}
+reset();requestAnimationFrame(loop);
+if(location.search.includes('qa=1')){state='play';stage=2;dna=64;dnaNeed=87;traits=['cilia','spikes'];p.r=21;p.sp=200;
+ for(let i=0;i<20;i++)step(1/60);frame=90;}
+if(location.search.includes('qa=evo')){reset();state='evolve';dna=99;dnaNeed=30;choices=[TRAITS[0],TRAITS[1],TRAITS[2]];}
+</script></body></html>
