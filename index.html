@@ -10,7 +10,21 @@ h1 em{font-style:normal;font-weight:300;color:#7fc9a8}
 canvas{display:block;border-radius:4px}
 .keys{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8fa093;margin-top:12px}
 .keys b{color:#e9e4d2;font-weight:500}
-</style></head><body>
+</style><style id="hand">#pad,#how{display:none}
+@media(pointer:coarse){
+body{-webkit-user-select:none;user-select:none}
+#pad{display:flex;position:fixed;left:14px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));justify-content:space-between;align-items:flex-end;z-index:9;pointer-events:none}
+body.busy #pad{visibility:hidden}
+#pad button{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;width:54px;height:54px;padding:0;border-radius:50%;border:1px solid #86c99b;background:#0f1b16e6;color:#e2f0e6;font:600 15px Fraunces,serif;letter-spacing:0!important;text-transform:none!important;margin:0;min-width:0;box-shadow:0 5px 0 #0008,0 10px 18px #0005}
+#pad button.on{transform:translateY(4px);box-shadow:0 1px 0 #0008;background:#86c99b;color:#0f1b16}
+.cross{display:grid;grid-template:". u ." 52px "l . r" 52px ". dn ." 52px/52px 52px 52px}.cross .u{grid-area:u}.cross .l{grid-area:l}.cross .r{grid-area:r}.cross .dn{grid-area:dn}
+.cross.lr{display:flex;gap:12px}.cross.lr button{width:68px!important;height:68px!important;font-size:20px!important}
+.acts{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:flex-end;gap:10px;max-width:160px}#pad .acts .big{width:80px;height:80px;background:#86c99b;color:#0f1b16;font-size:17px}
+#how{display:block;position:fixed;left:14px;bottom:200px;z-index:31;font:13px Fraunces,serif;background:#0f1b16;color:#e2f0e6;border:1px solid #86c99b;border-radius:20px;padding:7px 14px}
+
+}@media(pointer:coarse){body{justify-content:flex-start;min-height:100dvh}#frame{padding:4px;margin:0 6px;border-radius:8px}canvas#c{width:calc(100vw - 22px)!important;height:auto!important}h1{margin-top:56px}.sub{text-align:center;padding:0 16px}.keys,#frame~div:not(#pad){display:none}}
+@media(pointer:coarse) and (orientation:portrait){#frame::after{content:"turn your phone sideways for a bigger view";display:block;text-align:center;font:12px monospace;opacity:.6;padding:8px 0 4px}}
+@media(pointer:coarse) and (orientation:landscape){#frame::after{display:none}h1,.sub{display:none}#frame{margin-top:6px}canvas#c{width:auto!important;height:calc(100dvh - 24px)!important}}</style></head><body>
 <h1>Tide<em>pool</em></h1><div class="sub">eat · adapt · crawl ashore · a five-stage evolution</div>
 <div id="frame"><canvas id="c" width="960" height="560"></canvas></div>
 <div class="keys"><b>WASD</b> swim · <b>1 2 3</b> pick a mutation · <b>enter</b> start</div>
@@ -172,4 +186,19 @@ reset();requestAnimationFrame(loop);
 if(location.search.includes('qa=1')){state='play';stage=2;dna=64;dnaNeed=87;traits=['cilia','spikes'];p.r=21;p.sp=200;
  for(let i=0;i<20;i++)step(1/60);frame=90;}
 if(location.search.includes('qa=evo')){reset();state='evolve';dna=99;dnaNeed=30;choices=[TRAITS[0],TRAITS[1],TRAITS[2]];}
-</script></body></html>
+</script><div id="pad"><div class="cross"><button class="u" data-key="w" data-code="KeyW">▲</button><button class="l" data-key="a" data-code="KeyA">◀</button><button class="dn" data-key="s" data-code="KeyS">▼</button><button class="r" data-key="d" data-code="KeyD">▶</button></div><div class="acts"><button class="" data-key="1" data-code="Digit1">1</button><button class="" data-key="2" data-code="Digit2">2</button><button class="" data-key="3" data-code="Digit3">3</button><button class="big" data-key="Enter" data-code="Enter">start</button></div></div><script>(()=>{const P=document.getElementById('pad');
+for(const b of P.querySelectorAll('button')){const k=b.dataset.key,c=b.dataset.code;
+const f=d=>{if(k==='mouse'){dispatchEvent(new MouseEvent(d?'mousedown':'mouseup',{clientX:innerWidth/2,clientY:innerHeight/2}))}else dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{key:k,code:c,bubbles:true}))};
+b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();b.setPointerCapture(e.pointerId);b.classList.add('on');f(1)});
+for(const t of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,()=>{if(b.classList.contains('on')){b.classList.remove('on');f(0)}});
+for(const t of['mousedown','mouseup','click','contextmenu'])b.addEventListener(t,e=>{e.preventDefault();e.stopPropagation()})}
+const shown=el=>{const s=getComputedStyle(el);return s.display!=='none'&&s.visibility!=='hidden'&&+s.opacity>.5&&!el.classList.contains('hidden')&&el.offsetHeight>0};
+const how=document.getElementById('how');if(how)how.onclick=()=>{how.textContent=document.body.classList.toggle('help')?'close':'how to play'};
+setInterval(()=>{const busy=['t','title','dead','over','clear','end','win'].some(i=>{const el=document.getElementById(i);return el&&shown(el)});document.body.classList.toggle('busy',busy)},200);
+addEventListener('DOMContentLoaded',()=>{const cv=document.querySelector('canvas');
+if(cv&&false){let x=null,y=0;cv.style.touchAction='none';const m=(t,cx,cy,dx)=>cv.dispatchEvent(new MouseEvent(t,{bubbles:true,clientX:cx,clientY:cy,movementX:dx}));
+cv.addEventListener('touchstart',e=>{const t=e.changedTouches[0];x=t.clientX;y=t.clientY;m('mousedown',x,y,0)},{passive:true});
+cv.addEventListener('touchmove',e=>{const t=e.changedTouches[0];m('mousemove',t.clientX,t.clientY,t.clientX-x);x=t.clientX},{passive:true});
+for(const n of['touchend','touchcancel'])cv.addEventListener(n,()=>m('mouseup',x,y,0))}});
+const go=()=>{const c=window.__cam?window.__cam:typeof camera!=='undefined'?camera:typeof cam!=='undefined'&&cam&&cam.isCamera?cam:null;
+if(c&&c.isPerspectiveCamera){const base=c.fov;const fit=()=>{const a=innerWidth/innerHeight;c.fov=a<1?Math.min(88,2*Math.atan(Math.tan(base*Math.PI/360)*Math.max(1,1.0/a))*180/Math.PI):base;c.aspect=a;c.updateProjectionMatrix()};addEventListener('resize',fit);fit()}};if(window.__cam||!document.querySelector('script[type=module]'))go();else addEventListener('cam',go,{once:true})})();</script></body></html>
